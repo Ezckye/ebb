@@ -225,7 +225,7 @@ $('hear').onclick=()=>{if(playing)return stop();touched=true;playing=true;open(t
  order=['call','video','chat','music'];place();ids.forEach(i=>until[i]=0);set('video',false);set('call',false);set('music',false);set('music',true);gain.music=1;
  ac=new(window.AudioContext||webkitAudioContext)();const f=ac.createBiquadFilter(),d=ac.createDelay(1),fb=ac.createGain(),duck=ac.createGain(),out=ac.createGain(),voice=ac.createGain();f.frequency.value=2200;d.delayTime.value=.315;fb.gain.value=.32;out.gain.value=.9;voice.connect(out);f.connect(duck);f.connect(d);d.connect(fb).connect(d);d.connect(duck);duck.connect(out).connect(ac.destination);bus={in:f,duck,out,voice};music();
  const finish=()=>later(stop,6);
- const a=ac,clips=Promise.all(['voice-1.mp3','voice-2.mp3'].map(u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>a.decodeAudioData(b)))).catch(()=>null);
+ const a=ac,clips=Promise.all(['voice-emma-1.mp3','voice-emma-2.mp3'].map(u=>fetch(u).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>a.decodeAudioData(b)))).catch(()=>null);
  later(async()=>{const c=await clips;if(!playing||ac!==a)return;
   if(c)speak(c[0],()=>later(()=>speak(c[1],finish),.9));
   else{set('video',true);later(()=>{set('video',false);finish()},5)}},4)};
