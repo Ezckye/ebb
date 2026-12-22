@@ -5,14 +5,15 @@ import AppKit
 import Observation
 import SwiftUI
 
-/// What the views need to know about the notch and whether the shell is open.
+/// What the views need to know about where the shell is and whether the shell is open.
 @MainActor @Observable
 final class NotchState {
     var isOpen = false
     /// Whether the list of output devices is showing.
     var choosing = false
     var notch = CGSize(width: 190, height: 32)
-    var hasNotch = true
+    /// Whether Ebb opens from a menu bar icon, by choice or because the display has no notch.
+    var inBar = false
     var introduced = UserDefaults.standard.bool(forKey: "introduced") {
         didSet { UserDefaults.standard.set(introduced, forKey: "introduced") }
     }
@@ -56,6 +57,7 @@ final class NotchController: NSObject {
     private let state = NotchState()
     private let panel: ShellPanel
     private var status: NSStatusItem?
+    private var outside: Any?
     private var settings: NSWindow?
     private var closing: DispatchWorkItem?
     private var shrinking: DispatchWorkItem?
@@ -82,34 +84,39 @@ final class NotchController: NSObject {
         }
         screensChanged()
         watch()
-        panel.orderFrontRegardless()
     }
 
     /// The screen with a notch, or else the one with the menu bar.
     private var screen: NSScreen? { NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.screens.first }
 
+    private var hasNotch: Bool { (screen?.safeAreaInsets.top ?? 0) > 0 && screen?.auxiliaryTopLeftArea != nil && screen?.auxiliaryTopRightArea != nil }
+    private var wantsBar: Bool { mixer.inMenuBar || !hasNotch }
+
     private func screensChanged() {
         guard let screen else { return }
-        if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea, screen.safeAreaInsets.top > 0 {
-            state.hasNotch = true
+        let moved = state.inBar != wantsBar
+        if moved { close() }
+        state.inBar = wantsBar
+        if state.inBar {
+            state.notch = CGSize(width: Metrics.openWidth, height: 8)
+        } else if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
             state.notch = CGSize(width: screen.frame.width - left.width - right.width, height: screen.safeAreaInsets.top)
-        } else {
-            state.hasNotch = false
-            state.notch = CGSize(width: 150, height: max(24, screen.frame.maxY - screen.visibleFrame.maxY))
         }
         updateStatusItem()
+        if moved, !state.inBar { panel.setFrame(frame(on: screen), display: true) }
         layout()
-        Log.note("screen \(Int(screen.frame.width))x\(Int(screen.frame.height)), notch \(state.hasNotch ? "\(Int(state.notch.width))x\(Int(state.notch.height))" : "none")")
+        Log.note("screen \(Int(screen.frame.width))x\(Int(screen.frame.height)), \(state.inBar ? "in the menu bar" : "notch \(Int(state.notch.width))x\(Int(state.notch.height))")")
     }
 
     /// Re-runs `layout` whenever something that affects the window's size changes.
     private func watch() {
         withObservationTracking {
-            _ = (state.isOpen, state.choosing, mixer.outputs.devices.count, state.introduced, mixer.rows.count, mixer.access, mixer.ear != nil, mixer.showsEars)
+            _ = (state.isOpen, state.choosing, mixer.outputs.devices.count, state.introduced, mixer.rows.count, mixer.access, mixer.ear != nil, mixer.showsEars, mixer.inMenuBar)
         } onChange: { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated {
-                self?.layout()
-                self?.watch()
+                guard let self else { return }
+                if self.state.inBar != self.wantsBar { self.screensChanged() } else { self.layout() }
+                self.watch()
             } }
         }
     }
@@ -118,24 +125,42 @@ final class NotchController: NSObject {
     /// for the menu bar. It grows at once and shrinks after the closing animation.
     private func layout() {
         guard let screen else { return }
-        let size: CGSize
-        if state.isOpen {
-            size = CGSize(width: Metrics.openWidth + Metrics.flare * 2, height: Metrics.openHeight(state, mixer) + 24)
-        } else {
-            let ears = mixer.ear != nil && mixer.showsEars && state.hasNotch ? Metrics.ear * 2 : 0
-            size = CGSize(width: state.notch.width + ears + Metrics.flare * 2, height: state.notch.height + 1)
-        }
-        let frame = NSRect(x: (screen.frame.midX - size.width / 2).rounded(), y: screen.frame.maxY - size.height, width: size.width, height: size.height)
         shrinking?.cancel()
-        // Without a notch there is nothing at the top of the screen until sound steps back.
-        panel.ignoresMouseEvents = !state.hasNotch && !state.isOpen
+        panel.ignoresMouseEvents = state.inBar && !state.isOpen
+        if state.inBar && !state.isOpen {
+            shrink { $0.orderOut(nil) }
+            return
+        }
+        let frame = self.frame(on: screen)
         if frame.width >= panel.frame.width, frame.height >= panel.frame.height {
             panel.setFrame(frame, display: true)
         } else {
-            let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.panel.setFrame(frame, display: true) } }
-            shrinking = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+            shrink { $0.setFrame(frame, display: true) }
         }
+        panel.orderFrontRegardless()
+    }
+
+    private func shrink(_ change: @escaping @MainActor (NSPanel) -> Void) {
+        let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { if let self { change(self.panel) } } }
+        shrinking = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+    }
+
+    private func frame(on screen: NSScreen, opening: Bool = false) -> NSRect {
+        var size = CGSize(width: Metrics.openWidth + Metrics.flare * 2, height: Metrics.openHeight(state, mixer) + 24)
+        if state.inBar {
+            // Under the icon, on whichever display it was clicked, and never past the screen's edge.
+            let icon = status?.button?.window
+            let bar = icon?.screen ?? screen
+            let top = bar.frame.maxY - max(NSStatusBar.system.thickness, bar.safeAreaInsets.top) - 6
+            let middle = (icon?.frame.midX ?? bar.frame.maxX) - size.width / 2
+            return NSRect(x: min(max(middle, bar.frame.minX), bar.frame.maxX - size.width).rounded(), y: top - size.height, width: size.width, height: size.height)
+        }
+        if !state.isOpen && !opening {
+            let ears = mixer.ear != nil && mixer.showsEars ? Metrics.ear * 2 : 0
+            size = CGSize(width: state.notch.width + ears + Metrics.flare * 2, height: state.notch.height + 1)
+        }
+        return NSRect(x: (screen.frame.midX - size.width / 2).rounded(), y: screen.frame.maxY - size.height, width: size.width, height: size.height)
     }
 
     // MARK: Opening
@@ -150,8 +175,17 @@ final class NotchController: NSObject {
     private func layoutForOpening() {
         guard !state.isOpen, let screen else { return }
         shrinking?.cancel()
-        let size = CGSize(width: Metrics.openWidth + Metrics.flare * 2, height: Metrics.openHeight(state, mixer) + 24)
-        panel.setFrame(NSRect(x: (screen.frame.midX - size.width / 2).rounded(), y: screen.frame.maxY - size.height, width: size.width, height: size.height), display: true)
+        panel.setFrame(frame(on: screen, opening: true), display: true)
+        guard state.inBar else { return }
+        panel.orderFrontRegardless()
+        // Only sees clicks in other apps. A click on the icon is left to the icon.
+        outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.state.introduced else { return }
+                if let icon = self.status?.button?.window?.frame, icon.contains(NSEvent.mouseLocation) { return }
+                self.close()
+            }
+        }
     }
 
     private func toggle() { state.isOpen && state.introduced ? close() : open() }
@@ -160,10 +194,14 @@ final class NotchController: NSObject {
         closing?.cancel()
         state.isOpen = false
         state.choosing = false
+        if let outside { NSEvent.removeMonitor(outside) }
+        outside = nil
     }
 
     private func hovered(_ inside: Bool) {
         closing?.cancel()
+        // From the menu bar, a click opens and closes the mixer, as it does for a menu.
+        guard !state.inBar else { return }
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated {
             guard let self else { return }
             if inside { self.open(); return }
@@ -175,10 +213,10 @@ final class NotchController: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + (inside ? 0.12 : 0.35), execute: work)
     }
 
-    // MARK: Menu bar item, only for displays without a notch
+    // MARK: Menu bar item
 
     private func updateStatusItem() {
-        if state.hasNotch {
+        if !state.inBar {
             if let status { NSStatusBar.system.removeStatusItem(status) }
             status = nil
         } else if status == nil {
@@ -194,10 +232,10 @@ final class NotchController: NSObject {
 
     // MARK: Settings
 
-    private func showSettings() {
+    func showSettings() {
         close()
         if settings == nil {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 520), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 600), styleMask: [.titled, .closable], backing: .buffered, defer: false)
             window.title = "Ebb Settings"
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: SettingsView(mixer: mixer))

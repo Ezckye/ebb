@@ -34,6 +34,8 @@ final class Mixer {
     var hold: Double { didSet { store.set(hold, forKey: "hold") } }
     var minimum: Double { didSet { store.set(minimum, forKey: "minimum") } }
     var showsEars: Bool { didSet { store.set(showsEars, forKey: "ears") } }
+    /// Leaves the notch to another app and opens from a menu bar icon.
+    var inMenuBar: Bool { didSet { store.set(inMenuBar, forKey: "menuBar") } }
 
     @ObservationIgnored let outputs = Outputs()
     @ObservationIgnored private let store = UserDefaults.standard
@@ -64,6 +66,7 @@ final class Mixer {
         hold = store.double(forKey: "hold")
         minimum = store.double(forKey: "minimum")
         showsEars = store.bool(forKey: "ears")
+        inMenuBar = store.bool(forKey: "menuBar")
         order = store.stringArray(forKey: "order") ?? []
         volumes = store.dictionary(forKey: "volumes") as? [String: Double] ?? [:]
         excluded = Set(store.stringArray(forKey: "excluded") ?? [])

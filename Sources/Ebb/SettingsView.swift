@@ -17,7 +17,12 @@ struct SettingsView: View {
                 slider("Ignore Sounds Shorter Than", "Keeps notification pings from quieting anything", $mixer.minimum, 0...2, seconds(mixer.minimum))
             }
             Section {
+                Toggle(isOn: $mixer.inMenuBar) {
+                    Text("Use the menu bar instead of the notch")
+                    Text("Leaves the notch free for another app. If the icon does not fit in the menu bar, open Ebb from Applications to return here.")
+                }
                 Toggle("Show activity beside the notch", isOn: $mixer.showsEars)
+                    .disabled(mixer.inMenuBar)
                 Toggle("Open at login", isOn: $launches)
                     .onChange(of: launches) { _, on in setLaunch(on) }
                 if let problem { Text(problem).foregroundStyle(.secondary) }

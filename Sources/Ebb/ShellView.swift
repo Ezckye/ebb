@@ -4,15 +4,18 @@
 import SwiftUI
 
 /// The notch's outline: flared where it meets the screen edge, rounded below.
+/// Detached, it is the plain rounded panel that hangs from the menu bar icon.
 struct NotchShape: Shape {
     var flare: CGFloat
     var radius: CGFloat
+    var detached = false
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(flare, radius) }
         set { (flare, radius) = (newValue.first, newValue.second) }
     }
 
     func path(in r: CGRect) -> Path {
+        if detached { return Path(roundedRect: r.insetBy(dx: flare, dy: 0), cornerRadius: radius, style: .continuous) }
         let k = min(radius, r.height / 2), left = r.minX + flare, right = r.maxX - flare
         var p = Path()
         p.move(to: CGPoint(x: r.minX, y: r.minY))
@@ -40,20 +43,20 @@ struct ShellView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    private var showsEar: Bool { mixer.ear != nil && mixer.showsEars }
+    private var showsEar: Bool { mixer.ear != nil && mixer.showsEars && !state.inBar }
     private var size: CGSize {
-        if state.isOpen { return CGSize(width: Metrics.openWidth, height: Metrics.openHeight(state, mixer)) }
-        return CGSize(width: state.notch.width + (showsEar && state.hasNotch ? Metrics.ear * 2 : 0), height: state.notch.height)
+        if state.isOpen || state.inBar { return CGSize(width: Metrics.openWidth, height: Metrics.openHeight(state, mixer)) }
+        return CGSize(width: state.notch.width + (showsEar ? Metrics.ear * 2 : 0), height: state.notch.height)
     }
 
     var body: some View {
-        let shape = NotchShape(flare: state.isOpen ? Metrics.flare : 5, radius: state.isOpen ? 28 : 11)
+        let shape = NotchShape(flare: state.isOpen || state.inBar ? Metrics.flare : 5, radius: state.isOpen || state.inBar ? 28 : 11, detached: state.inBar)
         ZStack(alignment: .top) {
             if state.isOpen {
                 content
                     .frame(width: Metrics.openWidth, height: Metrics.openHeight(state, mixer), alignment: .top)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.92, anchor: .top)))
-            } else if let ear = mixer.ear, mixer.showsEars {
+            } else if let ear = mixer.ear, showsEar {
                 EarView(mixer: mixer, ear: ear)
                     .padding(.horizontal, 14)
                     .frame(height: state.notch.height)
@@ -70,7 +73,7 @@ struct ShellView: View {
             }
         }
         .contentShape(shape)
-        .opacity(state.hasNotch || state.isOpen || showsEar ? 1 : 0)
+        .opacity(state.isOpen || !state.inBar ? 1 : 0)
         .onHover(perform: hover)
         .onTapGesture { if !state.isOpen { toggle() } }
         .accessibilityElement(children: .contain)
@@ -88,6 +91,8 @@ struct ShellView: View {
     /// text readable over a bright window. Closed, every stop is black, so it animates.
     private var melt: LinearGradient {
         let clear = state.isOpen && !reduceTransparency
+        // There is no hardware to match below the menu bar, so the glass is even.
+        if state.inBar { return LinearGradient(colors: [.black.opacity(clear ? 0.45 : 1), .black.opacity(clear ? 0.35 : 1)], startPoint: .top, endPoint: .bottom) }
         let edge = min(1, state.notch.height / max(size.height, 1))
         return LinearGradient(stops: [
             .init(color: .black, location: 0),

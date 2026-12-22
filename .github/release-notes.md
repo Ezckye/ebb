@@ -1,6 +1,6 @@
 An early release of Ebb, a Mac mixer that lives in the notch and mixes itself.
 
-**New in 0.2:** the bottom of the mixer now shows your sound output. Set its volume there, or click its name to switch to another device.
+**New in 0.2:** the bottom of the mixer now shows your sound output. Set its volume there, or click its name to switch to another device. If another app uses your notch, Settings can move Ebb to the menu bar.
 
 **Needs** macOS 26 or later and a Mac with Apple silicon.
 
