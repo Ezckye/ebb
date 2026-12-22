@@ -77,7 +77,7 @@ final class AppTap {
 
         let settings: [String: Any] = [
             kAudioAggregateDeviceNameKey: "Ebb",
-            kAudioAggregateDeviceUIDKey: UUID().uuidString,
+            kAudioAggregateDeviceUIDKey: Outputs.ownPrefix + UUID().uuidString,
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,
             kAudioAggregateDeviceIsStackedKey: false,

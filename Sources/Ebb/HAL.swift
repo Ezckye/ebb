@@ -32,6 +32,19 @@ extension AudioObjectID {
         return status == noErr ? result : nil
     }
 
+    /// `T` must be a plain C value. Returns whether macOS accepted it.
+    @discardableResult
+    func set<T>(_ selector: AudioObjectPropertySelector, _ value: T, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> Bool {
+        var where_ = address(selector, scope)
+        return withUnsafePointer(to: value) { AudioObjectSetPropertyData(self, &where_, 0, nil, UInt32(MemoryLayout<T>.size), $0) } == noErr
+    }
+
+    func canSet(_ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope) -> Bool {
+        var where_ = address(selector, scope)
+        var answer = DarwinBoolean(false)
+        return AudioObjectHasProperty(self, &where_) && AudioObjectIsPropertySettable(self, &where_, &answer) == noErr && answer.boolValue
+    }
+
     func ids(_ selector: AudioObjectPropertySelector) -> [AudioObjectID] {
         var where_ = address(selector, kAudioObjectPropertyScopeGlobal)
         var size: UInt32 = 0
@@ -62,9 +75,10 @@ final class AudioListener {
     private var address: AudioObjectPropertyAddress
     private let block: AudioObjectPropertyListenerBlock
 
-    init(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, _ change: @escaping @MainActor () -> Void) {
+    init(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+         scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal, _ change: @escaping @MainActor () -> Void) {
         self.object = object
-        address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
         block = { _, _ in MainActor.assumeIsolated { change() } }
         AudioObjectAddPropertyListenerBlock(object, &address, DispatchQueue.main, block)
     }

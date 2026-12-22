@@ -5,6 +5,7 @@ import SwiftUI
 
 struct MixerView: View {
     @Bindable var mixer: Mixer
+    let state: NotchState
     let showSettings: () -> Void
     @State private var drag: (id: String, start: Int, offset: CGFloat)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -28,7 +29,9 @@ struct MixerView: View {
             if mixer.access == .unheard { notice }
 
             if mixer.rows.isEmpty {
-                Text("Apps appear here when they make a sound")
+                Text("Apps appear here when they make a sound. Higher ones quiet the ones below.")
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
                     .font(.system(size: 13))
                     .foregroundStyle(.white.opacity(0.7))
                     .frame(maxWidth: .infinity)
@@ -51,23 +54,8 @@ struct MixerView: View {
                 .frame(height: CGFloat(min(mixer.rows.count, Metrics.maxRows)) * Metrics.row)
             }
 
-            HStack {
-                Text("Higher apps quiet the ones below")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.7))
-                Spacer()
-                Button(action: showSettings) {
-                    Image(systemName: "gearshape").font(.system(size: 14, weight: .medium))
-                        .frame(width: 30, height: 30)
-                        .background(.white.opacity(0.16), in: Circle())
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Settings")
-                .help("Settings")
-            }
-            .padding(.horizontal, 24)
-            .frame(height: 52)
+            OutputBar(outputs: mixer.outputs, state: state, showSettings: showSettings)
+            if state.choosing { DeviceList(outputs: mixer.outputs, state: state).frame(height: Metrics.devicesHeight(state, mixer), alignment: .top) }
         }
     }
 
@@ -164,5 +152,96 @@ private struct LevelFill: View {
                 .animation(.linear(duration: 0.06), value: mixer.levels[id] ?? 0)
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// The device in use, its volume, and the way into the list of devices.
+private struct OutputBar: View {
+    let outputs: Outputs
+    let state: NotchState
+    let showSettings: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button { state.choosing.toggle() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: outputs.current?.symbol ?? "speaker.slash").font(.system(size: 14)).frame(width: 22)
+                    Text(outputs.current?.name ?? "No output").font(.system(size: 13, weight: .medium)).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .rotationEffect(.degrees(state.choosing ? 180 : 0))
+                        .animation(.easeOut(duration: 0.2), value: state.choosing)
+                }
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Output: \(outputs.current?.name ?? "none")")
+            .accessibilityHint("Shows the devices you can switch to")
+
+            if let volume = outputs.volume {
+                Button { outputs.setMuted(!outputs.muted) } label: {
+                    Image(systemName: outputs.muted ? "speaker.slash.fill" : "speaker.fill").font(.system(size: 12))
+                        .frame(width: 20, height: 30).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!outputs.canMute)
+                .accessibilityLabel(outputs.muted ? "Unmute" : "Mute")
+                Slider(value: Binding { outputs.muted ? 0 : volume } set: { outputs.setVolume($0) }, in: 0...1) { Text("Output volume") }
+                    .labelsHidden()
+                    .frame(width: 100)
+            } else if outputs.current != nil {
+                Text("Volume is set on the device").font(.system(size: 11)).foregroundStyle(.white.opacity(0.7)).lineLimit(2).frame(width: 100)
+            }
+
+            Button(action: showSettings) {
+                Image(systemName: "gearshape").font(.system(size: 14, weight: .medium))
+                    .frame(width: 30, height: 30)
+                    .background(.white.opacity(0.16), in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
+            .help("Settings")
+        }
+        .padding(.horizontal, 22)
+        .frame(height: 52)
+    }
+}
+
+private struct DeviceList: View {
+    let outputs: Outputs
+    let state: NotchState
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                ForEach(outputs.devices) { device in
+                    let chosen = device.id == outputs.current?.id
+                    Button {
+                        outputs.select(device)
+                        state.choosing = false
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: device.symbol).font(.system(size: 14)).frame(width: 22)
+                            Text(device.name).font(.system(size: 13, weight: chosen ? .semibold : .regular)).lineLimit(1)
+                            Spacer()
+                            if chosen { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)) }
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: Metrics.device - 4)
+                        .background(.white.opacity(chosen ? 0.20 : 0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
+                    .frame(height: Metrics.device)
+                }
+            }
+        }
+        .scrollIndicators(.never)
+        .scrollDisabled(outputs.devices.count <= Metrics.maxDevices)
+        .padding(.horizontal, 14)
+        .transition(.opacity)
     }
 }

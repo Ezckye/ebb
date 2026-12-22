@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         ProcessInfo.processInfo.disableSuddenTermination()
         ProcessInfo.processInfo.disableAutomaticTermination("Ebb adjusts sound in the background")
+        mixer.outputs.start()
         notch = NotchController(mixer: mixer)
         if UserDefaults.standard.bool(forKey: "introduced") { mixer.start() } else { notch?.open() }
     }

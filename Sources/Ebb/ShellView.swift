@@ -102,7 +102,7 @@ struct ShellView: View {
         VStack(spacing: 0) {
             Color.clear.frame(height: state.notch.height)
             if state.introduced {
-                MixerView(mixer: mixer, showSettings: showSettings)
+                MixerView(mixer: mixer, state: state, showSettings: showSettings)
             } else {
                 IntroView {
                     state.introduced = true

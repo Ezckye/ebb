@@ -6,6 +6,7 @@ A mixer that lives in your Mac's notch and mixes itself. Rank your apps once, an
 
 - Hover over the notch to open the mixer. Drag apps to rank them, or set each volume by hand.
 - Pings shorter than 0.4 seconds are ignored, and short pauses do not bring the music back early.
+- Switch between speakers, headphones and displays, and set the output's volume, without leaving the notch.
 - Right-click an app to leave it alone.
 - No driver, no account, and no recording.
 

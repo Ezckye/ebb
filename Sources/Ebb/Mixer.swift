@@ -35,6 +35,7 @@ final class Mixer {
     var minimum: Double { didSet { store.set(minimum, forKey: "minimum") } }
     var showsEars: Bool { didSet { store.set(showsEars, forKey: "ears") } }
 
+    @ObservationIgnored let outputs = Outputs()
     @ObservationIgnored private let store = UserDefaults.standard
     @ObservationIgnored private var order: [String]
     @ObservationIgnored private var ducker = Ducker()

@@ -9,6 +9,8 @@ import SwiftUI
 @MainActor @Observable
 final class NotchState {
     var isOpen = false
+    /// Whether the list of output devices is showing.
+    var choosing = false
     var notch = CGSize(width: 190, height: 32)
     var hasNotch = true
     var introduced = UserDefaults.standard.bool(forKey: "introduced") {
@@ -22,12 +24,18 @@ enum Metrics {
     static let openWidth: CGFloat = 408
     static let row: CGFloat = 60
     static let maxRows = 6
+    static let device: CGFloat = 40
+    static let maxDevices = 5
 
     @MainActor static func openHeight(_ state: NotchState, _ mixer: Mixer) -> CGFloat {
         if !state.introduced { return state.notch.height + 282 }
         let notice: CGFloat = mixer.access == .unheard ? 92 : 0
         let rows = CGFloat(min(max(mixer.rows.count, 1), maxRows))
-        return state.notch.height + 54 + notice + rows * row + 52
+        return state.notch.height + 54 + notice + rows * row + 52 + devicesHeight(state, mixer)
+    }
+
+    @MainActor static func devicesHeight(_ state: NotchState, _ mixer: Mixer) -> CGFloat {
+        state.choosing ? CGFloat(min(max(mixer.outputs.devices.count, 1), maxDevices)) * device + 14 : 0
     }
 }
 
@@ -97,7 +105,7 @@ final class NotchController: NSObject {
     /// Re-runs `layout` whenever something that affects the window's size changes.
     private func watch() {
         withObservationTracking {
-            _ = (state.isOpen, state.introduced, mixer.rows.count, mixer.access, mixer.ear != nil, mixer.showsEars)
+            _ = (state.isOpen, state.choosing, mixer.outputs.devices.count, state.introduced, mixer.rows.count, mixer.access, mixer.ear != nil, mixer.showsEars)
         } onChange: { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 self?.layout()
@@ -151,6 +159,7 @@ final class NotchController: NSObject {
     private func close() {
         closing?.cancel()
         state.isOpen = false
+        state.choosing = false
     }
 
     private func hovered(_ inside: Bool) {
