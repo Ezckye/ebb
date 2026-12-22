@@ -25,7 +25,7 @@ This is an early release. It needs macOS 26 or later and a Mac with Apple silico
 
 Apple checks, or notarizes, apps only for developers with a paid account. Ebb is free and does not have one, so macOS cannot tell you who made it. The warning does not mean that anything was found.
 
-You do not have to take that on trust. The code is all here, and GitHub [builds each download](https://github.com/Ezckye/ebb/actions/workflows/build.yml) from it in public. You can also build Ebb yourself, below. Apple explains the warning in [Safely open apps on your Mac](https://support.apple.com/en-au/102445).
+You do not have to take that on trust. The code is all here, and you can build Ebb yourself, below. Apple explains the warning in [Safely open apps on your Mac](https://support.apple.com/en-au/102445).
 
 After an update, macOS may show the warning and ask for audio permission again.
 
@@ -33,7 +33,7 @@ After an update, macOS may show the warning and ask for audio permission again.
 
 Install Xcode 26 or later, then double-click `build.command`. The app appears in `dist`.
 
-Run the tests of the mixing logic with `swift test`.
+Run the tests of the mixing logic with `swift test`. To make a release, raise the version in `Resources/Info.plist`, push, then double-click `release.command`.
 
 ## Privacy
 

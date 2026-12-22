@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Checks that the built app launches, then packs it as Ebb.dmg. Used by GitHub.
+# Checks that the built app launches, then packs it as Ebb.dmg. Used by release.command.
 set -e
 cd "$(dirname "$0")/.."
 mkdir -p logs

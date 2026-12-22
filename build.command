@@ -29,7 +29,10 @@ iconutil -c icns Resources/Ebb.iconset -o "$app/Contents/Resources/Ebb.icns"
 
 # macOS ties the audio permission to the signature. With no certificate the app is
 # signed ad hoc, and macOS may ask for permission again after each build.
-identity=$(security find-identity -v -p codesigning | awk '/Developer ID Application|Apple Development/ {print $2; exit}')
+# A release never uses a development certificate, which would put a personal name in the download.
+kinds='Developer ID Application|Apple Development'
+[[ -n $EBB_RELEASE ]] && { kinds='Developer ID Application'; strip -S "$app/Contents/MacOS/Ebb"; }
+identity=$(security find-identity -v -p codesigning | awk -v kinds="$kinds" '$0 ~ kinds {print $2; exit}')
 if codesign --force --options runtime --sign "${identity:--}" "$app"; then
   echo "Signed: $([[ -n $identity ]] && echo certificate || echo ad hoc)"
 else
