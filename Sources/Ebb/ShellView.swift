@@ -28,8 +28,9 @@ struct NotchShape: Shape {
     }
 }
 
-/// A black shell that grows out of the notch. The shell matches the hardware, and
-/// Liquid Glass is kept for the parts you touch: buttons, sliders and a lifted row.
+/// A shell that grows out of the notch. It is black where it meets the hardware and
+/// melts into Liquid Glass below. The shell is the only glass surface, so the
+/// controls on it are plain, as Apple advises against stacking glass on glass.
 struct ShellView: View {
     let mixer: Mixer
     let state: NotchState
@@ -37,6 +38,7 @@ struct ShellView: View {
     let toggle: () -> Void
     let showSettings: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var showsEar: Bool { mixer.ear != nil && mixer.showsEars }
     private var size: CGSize {
@@ -47,7 +49,6 @@ struct ShellView: View {
     var body: some View {
         let shape = NotchShape(flare: state.isOpen ? Metrics.flare : 5, radius: state.isOpen ? 28 : 11)
         ZStack(alignment: .top) {
-            shape.fill(.black)
             if state.isOpen {
                 content
                     .frame(width: Metrics.openWidth, height: Metrics.openHeight(state, mixer), alignment: .top)
@@ -61,6 +62,13 @@ struct ShellView: View {
         }
         .frame(width: size.width + Metrics.flare * 2, height: size.height)
         .clipShape(shape)
+        .background { shape.fill(melt) }
+        .background {
+            // Only while open: glass has a cost, and the closed notch is all black.
+            if state.isOpen && !reduceTransparency {
+                Color.clear.glassEffect(.regular, in: shape).transition(.opacity)
+            }
+        }
         .contentShape(shape)
         .opacity(state.hasNotch || state.isOpen || showsEar ? 1 : 0)
         .onHover(perform: hover)
@@ -74,6 +82,20 @@ struct ShellView: View {
         .animation(.easeOut(duration: 0.2), value: showsEar)
         .environment(\.colorScheme, .dark)
         .tint(.white)
+    }
+
+    /// Solid through the notch, then thinning. Enough stays at the foot to keep white
+    /// text readable over a bright window. Closed, every stop is black, so it animates.
+    private var melt: LinearGradient {
+        let clear = state.isOpen && !reduceTransparency
+        let edge = min(1, state.notch.height / max(size.height, 1))
+        return LinearGradient(stops: [
+            .init(color: .black, location: 0),
+            .init(color: .black, location: clear ? min(edge + 0.02, 1) : 0.1),
+            .init(color: .black.opacity(clear ? 0.74 : 1), location: clear ? min(edge + 0.24, 1) : 0.4),
+            .init(color: .black.opacity(clear ? 0.42 : 1), location: clear ? 0.72 : 0.7),
+            .init(color: .black.opacity(clear ? 0.30 : 1), location: 1),
+        ], startPoint: .top, endPoint: .bottom)
     }
 
     @ViewBuilder private var content: some View {
@@ -116,6 +138,19 @@ private struct EarView: View {
     }
 }
 
+/// A flat button for use on the glass shell.
+struct ShellButton: ButtonStyle {
+    var prominent = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(prominent ? .black : .white)
+            .padding(.horizontal, 14)
+            .frame(minHeight: prominent ? 42 : 30)
+            .background(.white.opacity(prominent ? (configuration.isPressed ? 0.8 : 1) : (configuration.isPressed ? 0.3 : 0.16)), in: Capsule())
+            .contentShape(Capsule())
+    }
+}
+
 private struct IntroView: View {
     let done: () -> Void
     var body: some View {
@@ -128,8 +163,7 @@ private struct IntroView: View {
                 .foregroundStyle(.white.opacity(0.8))
                 .fixedSize(horizontal: false, vertical: true)
             Button(action: done) { Text("Continue").font(.system(size: 14, weight: .semibold)).frame(maxWidth: .infinity) }
-                .buttonStyle(.glass)
-                .controlSize(.extraLarge)
+                .buttonStyle(ShellButton(prominent: true))
         }
         .padding(.horizontal, 30)
         .padding(.top, 20)

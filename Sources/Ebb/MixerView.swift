@@ -35,15 +35,13 @@ struct MixerView: View {
                     .frame(height: Metrics.row)
             } else {
                 ScrollView {
-                    GlassEffectContainer(spacing: 0) {
-                        VStack(spacing: 0) {
-                            ForEach(Array(mixer.rows.enumerated()), id: \.element.id) { index, row in
-                                AppRow(mixer: mixer, row: row, lifted: drag?.id == row.id, handle: reorder(row.id, index))
-                                    .offset(y: offset(row.id, index))
-                                    .zIndex(drag?.id == row.id ? 1 : 0)
-                                    .accessibilityAction(named: "Move up") { mixer.move(row.id, to: index - 1) }
-                                    .accessibilityAction(named: "Move down") { mixer.move(row.id, to: index + 1) }
-                            }
+                    VStack(spacing: 0) {
+                        ForEach(Array(mixer.rows.enumerated()), id: \.element.id) { index, row in
+                            AppRow(mixer: mixer, row: row, lifted: drag?.id == row.id, handle: reorder(row.id, index))
+                                .offset(y: offset(row.id, index))
+                                .zIndex(drag?.id == row.id ? 1 : 0)
+                                .accessibilityAction(named: "Move up") { mixer.move(row.id, to: index - 1) }
+                                .accessibilityAction(named: "Move down") { mixer.move(row.id, to: index + 1) }
                         }
                     }
                     .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.15), value: mixer.rows.map(\.id))
@@ -58,10 +56,15 @@ struct MixerView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.white.opacity(0.7))
                 Spacer()
-                Button("Settings", systemImage: "gearshape", action: showSettings)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
+                Button(action: showSettings) {
+                    Image(systemName: "gearshape").font(.system(size: 14, weight: .medium))
+                        .frame(width: 30, height: 30)
+                        .background(.white.opacity(0.16), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Settings")
+                .help("Settings")
             }
             .padding(.horizontal, 24)
             .frame(height: 52)
@@ -76,7 +79,7 @@ struct MixerView: View {
             Button("Open Settings") {
                 if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { NSWorkspace.shared.open(url) }
             }
-            .buttonStyle(.glass)
+            .buttonStyle(ShellButton())
         }
         .padding(.horizontal, 24)
         .frame(height: 92, alignment: .top)
@@ -136,9 +139,10 @@ private struct AppRow<Handle: Gesture>: View {
         .padding(.trailing, 14)
         .frame(height: 54)
         .background(alignment: .leading) { LevelFill(mixer: mixer, id: row.id) }
-        .background(.white.opacity(0.07))
+        .background(.white.opacity(lifted ? 0.26 : 0.10))
         .clipShape(shape)
-        .glassEffect(lifted ? .regular.interactive() : .identity, in: shape)
+        .shadow(color: .black.opacity(lifted ? 0.45 : 0), radius: 14, y: 6)
+        .animation(.easeOut(duration: 0.15), value: lifted)
         .padding(.horizontal, 14)
         .frame(height: Metrics.row)
         .contextMenu {
