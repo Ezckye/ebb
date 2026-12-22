@@ -62,7 +62,7 @@ final class Outputs {
     private func refresh() {
         let found = AudioObjectID.system.ids(kAudioHardwarePropertyDevices).compactMap(Self.describe)
         if found != devices { devices = found }
-        let id = AudioObjectID.defaultOutput ?? .none
+        let id = AudioObjectID.defaultOutput ?? AudioObjectID.none
         let next = found.first { $0.id == id }
         if next != current { current = next }
         guard id != attached else { return }
