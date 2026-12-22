@@ -9,7 +9,7 @@ A mixer that lives in your Mac's notch and mixes itself. Rank your apps once, an
 - Right-click an app to leave it alone.
 - No driver, no account, and no recording.
 
-**[Download Ebb](https://github.com/Ezckye/ebb/releases/latest/download/Ebb.dmg)** · [See and hear it work](https://ezckye.github.io/ebb/)
+**[Download Ebb](https://github.com/Ezckye/ebb/releases/latest/download/Ebb.dmg)** · [See and hear it work](https://ebb.ezcky.dev/)
 
 This is an early release. It needs macOS 26 or later and a Mac with Apple silicon. On a display without a notch, Ebb opens from the menu bar.
 
