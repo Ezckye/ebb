@@ -1,9 +1,8 @@
 name: Release
 
-# Push a tag such as v0.1.0 that matches the version in Resources/Info.plist.
+# To publish a version: raise it in Resources/Info.plist, then press "Run workflow".
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -14,33 +13,25 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check that the tag matches the app's version
+      - name: Read the version and check that it is new
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
-          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "Version $version is already published. Raise it in Resources/Info.plist first."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Test the mixing logic
         run: swift test
       - name: Build the app
         run: EBB_NO_OPEN=1 ./build.command
-      - name: Check that it launches
-        run: |
-          dist/Ebb.app/Contents/MacOS/Ebb --log "$PWD/logs/app.log" &
-          pid=$!
-          sleep 6
-          kill -0 $pid
-          kill $pid
-          cat logs/app.log
-      - name: Make the disk image
-        run: |
-          mkdir dmg
-          ditto dist/Ebb.app dmg/Ebb.app
-          ln -s /Applications dmg/Applications
-          cp LICENSE dmg/License.txt
-          hdiutil create -volname Ebb -srcfolder dmg -ov -format UDZO Ebb.dmg
-          shasum -a 256 Ebb.dmg | tee Ebb.dmg.sha256
+      - name: Check and package it
+        run: ./scripts/package.sh
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" Ebb.dmg Ebb.dmg.sha256 --verify-tag \
-            --title "Ebb ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
+          gh release create "v$VERSION" Ebb.dmg Ebb.dmg.sha256 --target "$GITHUB_SHA" \
+            --title "Ebb $VERSION" --notes-file .github/release-notes.md

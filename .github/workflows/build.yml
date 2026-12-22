@@ -24,3 +24,5 @@ jobs:
         run: swift test
       - name: Build the app
         run: EBB_NO_OPEN=1 ./build.command
+      - name: Check and package it
+        run: ./scripts/package.sh
