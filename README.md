@@ -9,11 +9,23 @@ A mixer that lives in your Mac's notch and mixes itself. Rank your apps once, an
 - Right-click an app to leave it alone.
 - No driver, no account, and no recording.
 
-**Status:** in development. There is no download yet.
+**[Download Ebb](https://github.com/Ezckye/ebb/releases/latest/download/Ebb.dmg)** · [See and hear it work](https://ezckye.github.io/ebb/)
 
-[See and hear it work](https://ezckye.github.io/ebb/)
+This is an early release. It needs macOS 26 or later and a Mac with Apple silicon. On a display without a notch, Ebb opens from the menu bar.
 
-Requires macOS 26 or later. On a display without a notch, Ebb opens from the menu bar.
+## Install
+
+1. Open `Ebb.dmg` and drag Ebb to Applications.
+2. Open Ebb. macOS will say it cannot check the app for malicious software. Click **Done**.
+3. Open **System Settings > Privacy & Security**, scroll down, and click **Open Anyway**. Then confirm.
+
+### Why macOS warns you
+
+Apple checks, or notarizes, apps only for developers with a paid account. Ebb is free and does not have one, so macOS cannot tell you who made it. The warning does not mean that anything was found.
+
+You do not have to take that on trust. The code is all here, and GitHub [builds each download](https://github.com/Ezckye/ebb/actions/workflows/release.yml) from it in public. You can also build Ebb yourself, below. Apple explains the warning in [Safely open apps on your Mac](https://support.apple.com/en-au/102445).
+
+After an update, macOS may show the warning and ask for audio permission again.
 
 ## Build
 

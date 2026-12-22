@@ -1,0 +1,46 @@
+name: Release
+
+# Push a tag such as v0.1.0 that matches the version in Resources/Info.plist.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check that the tag matches the app's version
+        run: |
+          version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+      - name: Test the mixing logic
+        run: swift test
+      - name: Build the app
+        run: EBB_NO_OPEN=1 ./build.command
+      - name: Check that it launches
+        run: |
+          dist/Ebb.app/Contents/MacOS/Ebb --log "$PWD/logs/app.log" &
+          pid=$!
+          sleep 6
+          kill -0 $pid
+          kill $pid
+          cat logs/app.log
+      - name: Make the disk image
+        run: |
+          mkdir dmg
+          ditto dist/Ebb.app dmg/Ebb.app
+          ln -s /Applications dmg/Applications
+          cp LICENSE dmg/License.txt
+          hdiutil create -volname Ebb -srcfolder dmg -ov -format UDZO Ebb.dmg
+          shasum -a 256 Ebb.dmg | tee Ebb.dmg.sha256
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" Ebb.dmg Ebb.dmg.sha256 --verify-tag \
+            --title "Ebb ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
