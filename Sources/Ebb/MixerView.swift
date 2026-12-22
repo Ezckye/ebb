@@ -1,0 +1,164 @@
+// Copyright (C) 2026 Ezcky
+// SPDX-License-Identifier: GPL-3.0-only
+
+import SwiftUI
+
+struct MixerView: View {
+    @Bindable var mixer: Mixer
+    let showSettings: () -> Void
+    @State private var drag: (id: String, start: Int, offset: CGFloat)?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(mixer.headline)
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Toggle("Automatic mixing", isOn: $mixer.auto)
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .tint(.blue)
+                    .help("Let higher apps quiet the ones below")
+            }
+            .padding(.horizontal, 24)
+            .frame(height: 54)
+
+            if mixer.access == .unheard { notice }
+
+            if mixer.rows.isEmpty {
+                Text("Apps appear here when they make a sound")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: Metrics.row)
+            } else {
+                ScrollView {
+                    GlassEffectContainer(spacing: 0) {
+                        VStack(spacing: 0) {
+                            ForEach(Array(mixer.rows.enumerated()), id: \.element.id) { index, row in
+                                AppRow(mixer: mixer, row: row, lifted: drag?.id == row.id, handle: reorder(row.id, index))
+                                    .offset(y: offset(row.id, index))
+                                    .zIndex(drag?.id == row.id ? 1 : 0)
+                                    .accessibilityAction(named: "Move up") { mixer.move(row.id, to: index - 1) }
+                                    .accessibilityAction(named: "Move down") { mixer.move(row.id, to: index + 1) }
+                            }
+                        }
+                    }
+                    .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.15), value: mixer.rows.map(\.id))
+                }
+                .scrollDisabled(mixer.rows.count <= Metrics.maxRows || drag != nil)
+                .scrollIndicators(.never)
+                .frame(height: CGFloat(min(mixer.rows.count, Metrics.maxRows)) * Metrics.row)
+            }
+
+            HStack {
+                Text("Higher apps quiet the ones below")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.white.opacity(0.7))
+                Spacer()
+                Button("Settings", systemImage: "gearshape", action: showSettings)
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+            }
+            .padding(.horizontal, 24)
+            .frame(height: 52)
+        }
+    }
+
+    private var notice: some View {
+        HStack(spacing: 12) {
+            Text("Ebb can’t hear this yet. If sound is playing, allow Ebb under Screen & System Audio Recording.")
+                .font(.system(size: 13))
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open Settings") {
+                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { NSWorkspace.shared.open(url) }
+            }
+            .buttonStyle(.glass)
+        }
+        .padding(.horizontal, 24)
+        .frame(height: 92, alignment: .top)
+    }
+
+    private func offset(_ id: String, _ index: Int) -> CGFloat {
+        guard let drag, drag.id == id else { return 0 }
+        return CGFloat(drag.start - index) * Metrics.row + drag.offset
+    }
+
+    private func reorder(_ id: String, _ index: Int) -> some Gesture {
+        DragGesture(minimumDistance: 2, coordinateSpace: .global)
+            .onChanged { value in
+                if drag == nil { drag = (id, index, 0) }
+                guard let start = drag?.start else { return }
+                let limit = CGFloat(mixer.rows.count - 1) * Metrics.row
+                let position = min(max(CGFloat(start) * Metrics.row + value.translation.height, 0), limit)
+                drag?.offset = position - CGFloat(start) * Metrics.row
+                let target = Int((position / Metrics.row).rounded())
+                if let current = mixer.rows.firstIndex(where: { $0.id == id }), current != target { mixer.move(id, to: target) }
+            }
+            .onEnded { _ in withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.15)) { drag = nil } }
+    }
+}
+
+private struct AppRow<Handle: Gesture>: View {
+    let mixer: Mixer
+    let row: Mixer.Row
+    let lifted: Bool
+    let handle: Handle
+
+    private var volume: Binding<Double> {
+        Binding { mixer.volumes[row.id] ?? 1 } set: { mixer.setVolume(row.id, $0) }
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        HStack(spacing: 10) {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.65))
+                .frame(width: 30, height: 54)
+                .contentShape(Rectangle())
+                .gesture(handle)
+                .accessibilityHidden(true)
+            Image(nsImage: row.icon).resizable().frame(width: 34, height: 34).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                Text(mixer.status(row)).font(.system(size: 12)).foregroundStyle(.white.opacity(0.72)).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Slider(value: volume, in: 0...1) { Text("\(row.name) volume") }
+                .labelsHidden()
+                .frame(width: 112)
+                .disabled(mixer.excluded.contains(row.id))
+        }
+        .padding(.trailing, 14)
+        .frame(height: 54)
+        .background(alignment: .leading) { LevelFill(mixer: mixer, id: row.id) }
+        .background(.white.opacity(0.07))
+        .clipShape(shape)
+        .glassEffect(lifted ? .regular.interactive() : .identity, in: shape)
+        .padding(.horizontal, 14)
+        .frame(height: Metrics.row)
+        .contextMenu {
+            Button(mixer.excluded.contains(row.id) ? "Let Ebb adjust \(row.name)" : "Leave \(row.name) alone") {
+                mixer.setExcluded(row.id, !mixer.excluded.contains(row.id))
+            }
+        }
+    }
+}
+
+/// On its own so that the 20 updates a second redraw only this.
+private struct LevelFill: View {
+    let mixer: Mixer
+    let id: String
+    var body: some View {
+        GeometryReader { space in
+            Rectangle().fill(.white.opacity(0.14))
+                .frame(width: space.size.width * (mixer.levels[id] ?? 0))
+                .animation(.linear(duration: 0.06), value: mixer.levels[id] ?? 0)
+        }
+        .accessibilityHidden(true)
+    }
+}
